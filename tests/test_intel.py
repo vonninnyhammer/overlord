@@ -114,3 +114,37 @@ def test_enrichment_attaches_threat_intel(tmp_path):
 def test_missing_ledger_returns_no_matches(tmp_path):
     intel = IntelLedger(tmp_path / "missing.db")
     assert intel.match(cves=["CVE-2026-0001"]) == []
+
+
+def test_matches_by_mapped_technique_when_column_exists(tmp_path):
+    path = ledger(tmp_path)
+    connection = sqlite3.connect(path)
+    connection.execute("ALTER TABLE findings ADD COLUMN mapped_techniques TEXT NOT NULL DEFAULT ''")
+    connection.execute(
+        "INSERT INTO findings (content_hash, source, source_name, external_id, title,"
+        " techniques, mapped_techniques, reference, score, first_seen, last_seen)"
+        " VALUES ('def', 'exploitdb', 'Exploit-DB', '1', 'Widget local exploit', '', 'T1068',"
+        " 0, 0.5, '2026-11-01', '2026-11-01')"
+    )
+    connection.commit()
+    connection.close()
+    intel = IntelLedger(path)
+    assert [row["id"] for row in intel.match(techniques=["T1068"])] == ["1"]
+    assert [row["id"] for row in intel.match(techniques=["T1190"])] == ["CVE-2026-0001"]
+
+
+def test_old_database_without_mapped_column_still_matches(tmp_path):
+    intel = IntelLedger(ledger(tmp_path))
+    assert [row["id"] for row in intel.match(techniques=["T1190"])] == ["CVE-2026-0001"]
+
+
+def test_match_reports_mapped_techniques_separately(tmp_path):
+    path = ledger(tmp_path)
+    connection = sqlite3.connect(path)
+    connection.execute("ALTER TABLE findings ADD COLUMN mapped_techniques TEXT NOT NULL DEFAULT ''")
+    connection.execute("UPDATE findings SET mapped_techniques = 'T1190,T1078'")
+    connection.commit()
+    connection.close()
+    row = IntelLedger(path).match(cves=["CVE-2026-0001"])[0]
+    assert row["techniques"] == ["T1190"]
+    assert row["mapped_techniques"] == ["T1190", "T1078"]

@@ -64,6 +64,10 @@ def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         "score": row["score"],
         "cves": [c for c in (row["cve_ids"] or "").split(",") if c],
         "techniques": [t for t in (row["techniques"] or "").split(",") if t],
+        # Rule-derived by the collector (confidence >= 0.5), kept apart from stated ones.
+        "mapped_techniques": [
+            t for t in ((row["mapped_techniques"] if "mapped_techniques" in keys else "") or "").split(",") if t
+        ],
         "iocs": [i for i in (row["iocs"] or "").split(",") if i],
     }
 
@@ -98,14 +102,25 @@ class IntelLedger:
         text: str = "",
         limit: int = 5,
     ) -> list[dict[str, Any]]:
+        connection = self._connect()
+        if connection is None:
+            return []
+        # Older collector databases lack mapped_techniques; querying a missing column
+        # would raise and silently turn every lookup into "no matches".
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(findings)")}
+        technique_clause = (
+            "(techniques LIKE ? OR mapped_techniques LIKE ?)"
+            if "mapped_techniques" in columns
+            else "techniques LIKE ?"
+        )
         clauses: list[str] = []
         params: list[str] = []
         for cve in sorted({c.upper() for c in cves if c}):
             clauses.append("cve_ids LIKE ?")
             params.append(f"%{cve}%")
         for technique in sorted({t.upper() for t in techniques if t}):
-            clauses.append("techniques LIKE ?")
-            params.append(f"%{technique}%")
+            clauses.append(technique_clause)
+            params.extend([f"%{technique}%"] * technique_clause.count("?"))
         for ioc in sorted({i for i in iocs if i}):
             clauses.append("iocs LIKE ?")
             params.append(f"%{ioc}%")
@@ -113,6 +128,7 @@ class IntelLedger:
             clauses.append("(title LIKE ? OR summary LIKE ?)")
             params.extend([f"%{token}%", f"%{token}%"])
         if not clauses:
+            connection.close()
             return []
 
         query = (
@@ -121,9 +137,6 @@ class IntelLedger:
             + ") ORDER BY score DESC, COALESCE(published, first_seen) DESC LIMIT ?"
         )
         params.append(str(limit))
-        connection = self._connect()
-        if connection is None:
-            return []
         try:
             rows = connection.execute(query, params).fetchall()
         except sqlite3.OperationalError:
