@@ -34,10 +34,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from build_workflows import ERRORS_NAME, INTAKE_NAME, WATCHER_NAME  # noqa: E402
 
-DATA = Path("/data2/edi-dco")
+DATA = Path(os.environ.get("OVERLORD_DATA", "/data2/edi-dco"))
 BACKUPS = DATA / "backup"
 SERVICE = "overlord-n8n"
-N8N = "/usr/local/bin/n8n"
+# A command line, so n8n can run from a container: see OVERLORD_N8N_CMD in docs.
+N8N = shlex.split(os.environ.get("OVERLORD_N8N_CMD", "/usr/local/bin/n8n"))
 ALWAYS_PUBLISH = {ERRORS_NAME, INTAKE_NAME, WATCHER_NAME}
 NTFY_KEYS = ("OVERLORD_NTFY_URL", "OVERLORD_NTFY_TOPIC")
 
@@ -54,7 +55,7 @@ def n8n_env() -> dict[str, str]:
 
 
 def n8n(env: dict[str, str], *args: str) -> str:
-    proc = subprocess.run([N8N, *args], env=env, capture_output=True, text=True)
+    proc = subprocess.run([*N8N, *args], env=env, capture_output=True, text=True)
     if proc.returncode != 0:
         raise SystemExit(f"n8n {' '.join(args)} failed:\n{proc.stdout[-2000:]}{proc.stderr[-2000:]}")
     return proc.stdout
@@ -103,8 +104,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
 
-    if not os.path.ismount(DATA):
+    if "OVERLORD_DATA" not in os.environ and not os.path.ismount(DATA):
         raise SystemExit(f"{DATA} is not mounted; unlock edi-dco.luks first")
+    if not DATA.is_dir():
+        raise SystemExit(f"{DATA} does not exist")
     env_file = Path.home() / ".config/overlord/n8n.env"
     keys = {line.partition("=")[0].strip() for line in env_file.read_text().splitlines()}
     missing = [k for k in NTFY_KEYS if k not in keys]

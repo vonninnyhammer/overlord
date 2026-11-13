@@ -57,7 +57,10 @@ def _build_store() -> OverlordStore | None:
         return None
     vector = QdrantIndex(
         os.getenv("OVERLORD_QDRANT_URL", "http://127.0.0.1:6350"),
-        embedder=OllamaEmbedder(os.getenv("OVERLORD_EMBED_MODEL", "nomic-embed-text")),
+        embedder=OllamaEmbedder(
+            os.getenv("OVERLORD_EMBED_MODEL", "nomic-embed-text"),
+            url=os.getenv("OVERLORD_OLLAMA_URL", "http://127.0.0.1:11434"),
+        ),
     )
     return OverlordStore(_STATE_DIR / "ledger.db", vector)
 
