@@ -20,6 +20,7 @@ PERMITTED_TAGS = frozenset(
         "privilege_escalation",
         "lateral_move",
         "data_exfiltration",
+        "connection_flood",
     }
 )
 MAX_RAW_PAYLOAD_BYTES = 4096

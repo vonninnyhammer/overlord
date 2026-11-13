@@ -19,6 +19,7 @@ from .gates import (
     evaluate_triangulation,
 )
 from .models import SCHEMAS, get_schema, validate_agent_output
+from .handshakes import HandshakeProfiler
 from .pending import PendingStore
 from .pipeline import STAGES, OverlordPipeline, summarise_incident
 from .runtime import RuntimeState
@@ -64,6 +65,12 @@ def _build_store() -> OverlordStore | None:
 _STORE = _build_store()
 # Throttle and circuit breaker shared by all requests; the breaker survives restarts.
 _RUNTIME = RuntimeState(path=_STATE_DIR / "runtime.json")
+# Opt-in: summarise large windows of Zeek ssl/conn records into flood findings.
+_PROFILER = (
+    HandshakeProfiler(baseline_path=_STATE_DIR / "handshake_baseline.json")
+    if os.getenv("OVERLORD_HANDSHAKE_PROFILE") == "1"
+    else None
+)
 
 
 def _pipeline() -> OverlordPipeline:
@@ -229,6 +236,7 @@ def post_pipeline(request: PipelineRequest) -> dict[str, Any]:
         auto_sensors=request.auto_sensors,
         store=_STORE,
         runtime=_RUNTIME,
+        handshake_profiler=_PROFILER,
     )
     try:
         result = pipeline.run_incident(

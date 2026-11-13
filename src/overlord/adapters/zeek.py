@@ -5,6 +5,7 @@ from typing import Any, Mapping
 from uuid import NAMESPACE_URL, uuid5
 
 from ..models import Fact, Provenance, Source
+from ..handshakes import PROFILE_PATH, confidence_for
 from .wazuh import encode_payload
 
 PATH_TAGS: dict[str, str] = {
@@ -15,6 +16,7 @@ PATH_TAGS: dict[str, str] = {
     "files": "file_access",
     "notice": "process_creation",
     "weird": "process_creation",
+    "handshake_profile": "connection_flood",
 }
 
 
@@ -23,6 +25,13 @@ def _timestamp(value: Any, default: datetime) -> datetime:
         return datetime.fromtimestamp(float(value), tz=timezone.utc)
     except (TypeError, ValueError, OverflowError):
         return default
+
+
+def _confidence(path: str, raw: Mapping[str, Any]) -> float:
+    if path == PROFILE_PATH:
+        findings = raw.get("findings")
+        return confidence_for(list(findings) if isinstance(findings, list) else [], str(raw.get("shape")))
+    return 0.8 if path in {"notice", "weird"} else 0.6
 
 
 class ZeekAdapter:
@@ -37,7 +46,7 @@ class ZeekAdapter:
             timestamp=_timestamp(raw.get("ts"), now),
             raw_payload=encode_payload(raw),
             normalized_tags=[PATH_TAGS.get(path, "network_connection")],
-            confidence=0.8 if path in {"notice", "weird"} else 0.6,
+            confidence=_confidence(path, raw),
             provenance=Provenance(
                 collector_id=str(raw.get("sensor") or "zeek"),
                 host_id=origin,

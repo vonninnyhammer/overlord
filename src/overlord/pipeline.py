@@ -12,6 +12,7 @@ from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from .adapters.wazuh import parse_timestamp
 from .authz import Authorizer, env_authorizer
 from .events import EventStatus, EventType, build_event, pair_requests_and_replies
+from .handshakes import HandshakeProfiler, is_profiled
 from .gates import (
     CompressionResult,
     TierAssignment,
@@ -40,6 +41,7 @@ from .models import (
 from .policy import ASSET_CLASS_POLICY, EXECUTION_WINDOW_SECONDS, HYPOTHESIS_MIN_TIER, Tier
 from .runtime import RuntimeState
 from .sanitize import sanitize_telemetry
+from .adapters import ZeekAdapter
 from .sensors import sensor_factory
 from .store import OverlordStore
 
@@ -52,6 +54,7 @@ MAX_FUTURE_SKEW_SECONDS = 300
 TAG_PRIORITY: tuple[str, ...] = (
     "data_exfiltration",
     "lateral_move",
+    "connection_flood",
     "suspicious_login",
     "authentication",
     "privilege_escalation",
@@ -71,6 +74,7 @@ TAG_HYPOTHESIS: dict[str, Hypothesis] = {
     "privilege_escalation": Hypothesis.DEFENSE_EVASION,
     "lateral_move": Hypothesis.LATERAL_MOVEMENT,
     "data_exfiltration": Hypothesis.EXFILTRATION,
+    "connection_flood": Hypothesis.IMPACT,
 }
 
 TAG_TO_ATTCK: dict[str, str] = {
@@ -83,6 +87,7 @@ TAG_TO_ATTCK: dict[str, str] = {
     "privilege_escalation": "T1068",
     "lateral_move": "T1021",
     "data_exfiltration": "T1041",
+    "connection_flood": "T1499",
 }
 
 
@@ -270,6 +275,7 @@ class OverlordPipeline:
         min_independent_sources: int | None = None,
         asset_inventory: Mapping[str, str] | None = None,
         runtime: RuntimeState | None = None,
+        handshake_profiler: HandshakeProfiler | None = None,
     ) -> None:
         self._default_sensor = DefaultSensor()
         self.sensor = sensor or self._default_sensor
@@ -293,6 +299,7 @@ class OverlordPipeline:
             asset_inventory if asset_inventory is not None else self._load_inventory()
         )
         self.runtime = runtime or RuntimeState()
+        self.handshake_profiler = handshake_profiler
 
     @staticmethod
     def _default_enrichment() -> Enrichment:
@@ -420,9 +427,14 @@ class OverlordPipeline:
     ) -> None:
         now = self._now()
         clamped = 0
+        profile_meta: dict[str, Any] | None = None
+        if self.handshake_profiler is not None:
+            telemetry, profile_meta = self._profile_handshakes(telemetry)
         for raw in telemetry:
             sensor = self.sensor
-            if self.auto_sensors and sensor is self._default_sensor:
+            if raw.get("_path") == "handshake_profile":
+                sensor = ZeekAdapter()
+            elif self.auto_sensors and sensor is self._default_sensor:
                 sensor = sensor_factory(str(raw.get("source", "")))
             try:
                 fact = sensor.normalize(raw, now)
@@ -450,8 +462,31 @@ class OverlordPipeline:
             "pipeline.stage",
             EventStatus.READY,
             body=f"ingested {len(result.facts)} facts",
-            metadata={"fact_ids": sorted(result.facts), "future_timestamps_clamped": clamped},
+            metadata={
+                "fact_ids": sorted(result.facts),
+                "future_timestamps_clamped": clamped,
+                **({"handshake_profile": profile_meta} if profile_meta else {}),
+            },
         )
+
+    def _profile_handshakes(
+        self, telemetry: Sequence[Mapping[str, Any]]
+    ) -> tuple[list[Mapping[str, Any]], dict[str, Any] | None]:
+        """Replace a large window of Zeek ssl/conn records with flood summaries.
+        Small windows pass through untouched, record by record."""
+        assert self.handshake_profiler is not None
+        profiled = [raw for raw in telemetry if is_profiled(raw)]
+        if len(profiled) < self.handshake_profiler.thresholds.min_records:
+            return list(telemetry), None
+        others = [raw for raw in telemetry if not is_profiled(raw)]
+        profiles = self.handshake_profiler.profile(profiled)
+        summaries = [p.to_record(self.handshake_profiler.sensor) for p in profiles if p.findings]
+        meta = {
+            "records_profiled": len(profiled),
+            "responders": len(profiles),
+            "findings": {p.responder: p.findings for p in profiles if p.findings},
+        }
+        return others + summaries, meta
 
     def _s2_enrichment(self, result: IncidentResult) -> None:
         for fact_id, fact in result.facts.items():
