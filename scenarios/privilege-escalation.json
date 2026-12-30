@@ -20,10 +20,10 @@
     "tier": 1
   },
   "hypotheses": [
-    "defense_evasion"
+    "privilege_escalation"
   ],
   "id": "privilege-escalation",
-  "name": "Privilege escalation maps to defense evasion",
+  "name": "Privilege escalation maps to its own hypothesis",
   "now": "2026-11-03T00:00:00+00:00",
   "pipeline": {
     "approve": true,

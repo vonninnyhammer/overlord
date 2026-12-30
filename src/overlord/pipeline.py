@@ -67,11 +67,11 @@ TAG_PRIORITY: tuple[str, ...] = (
 TAG_HYPOTHESIS: dict[str, Hypothesis] = {
     "authentication": Hypothesis.CREDENTIAL_ACCESS,
     "suspicious_login": Hypothesis.CREDENTIAL_ACCESS,
-    "process_creation": Hypothesis.COMMAND_AND_CONTROL,
+    "process_creation": Hypothesis.EXECUTION,
     "network_connection": Hypothesis.COMMAND_AND_CONTROL,
     "file_access": Hypothesis.COLLECTION,
     "registry_modification": Hypothesis.PERSISTENCE,
-    "privilege_escalation": Hypothesis.DEFENSE_EVASION,
+    "privilege_escalation": Hypothesis.PRIVILEGE_ESCALATION,
     "lateral_move": Hypothesis.LATERAL_MOVEMENT,
     "data_exfiltration": Hypothesis.EXFILTRATION,
     "connection_flood": Hypothesis.IMPACT,

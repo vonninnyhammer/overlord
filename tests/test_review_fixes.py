@@ -34,6 +34,8 @@ def client(tmp_path, monkeypatch):
         ("credential_access", "endpoint_workstation", 1),
         ("exfiltration", "production_server", 1),
         ("command_and_control", "endpoint_workstation", 0),
+        ("execution", "endpoint_workstation", 0),
+        ("privilege_escalation", "endpoint_workstation", 1),
         ("credential_access", "perimeter_firewall_ip", 0),  # no Tier 1 there: refused, not silently Tier 0
     ],
 )
@@ -249,3 +251,18 @@ def test_missing_event_time_falls_back_to_arrival():
     now = datetime(2026, 11, 6, 12, 0, tzinfo=timezone.utc)
     r = OverlordPipeline(clock=lambda: now).run_incident(events(1), stop_after="S1")
     assert next(iter(r.facts.values())).timestamp == now
+
+
+@pytest.mark.parametrize("tag, hypothesis", [("process_creation", "execution"), ("privilege_escalation", "privilege_escalation")])
+def test_tag_hypothesis_matches_attack_tactic(tag, hypothesis):
+    result = OverlordPipeline().run_incident(events(tag=tag), requested_tier=1, asset_class="endpoint_workstation")
+    assert {c.hypothesis.value for c in result.conclusions.values()} == {hypothesis}
+
+
+def test_every_hypothesis_has_a_policy():
+    from overlord.models import Hypothesis
+    from overlord.policy import HYPOTHESIS_MIN_TIER, MIN_SUPPORT_DEFAULTS
+
+    names = {h.value for h in Hypothesis}
+    assert set(HYPOTHESIS_MIN_TIER) == names
+    assert set(MIN_SUPPORT_DEFAULTS) == names

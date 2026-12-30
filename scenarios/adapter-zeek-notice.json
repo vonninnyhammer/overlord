@@ -20,7 +20,7 @@
     "tier": 1
   },
   "hypotheses": [
-    "command_and_control"
+    "execution"
   ],
   "id": "adapter-zeek-notice",
   "name": "Zeek notice maps to process creation",

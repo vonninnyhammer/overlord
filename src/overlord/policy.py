@@ -7,7 +7,9 @@ MIN_SUPPORT_DEFAULTS: dict[str, int] = {
     "initial_access": 3,
     "credential_theft": 3,
     "lateral_movement": 3,
+    "execution": 2,
     "persistence": 3,
+    "privilege_escalation": 3,
     "defense_evasion": 3,
     "credential_access": 3,
     "discovery": 2,
@@ -26,11 +28,13 @@ HYPOTHESIS_MIN_TIER: dict[str, int] = {
     "credential_access": 1,
     "lateral_movement": 1,
     "persistence": 1,
+    "privilege_escalation": 1,
     "defense_evasion": 1,
     "exfiltration": 1,
     "impact": 1,
     "discovery": 0,
     "collection": 0,
+    "execution": 0,
     "command_and_control": 0,
 }
 

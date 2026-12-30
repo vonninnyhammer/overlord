@@ -20,7 +20,7 @@
     "tier": 1
   },
   "hypotheses": [
-    "command_and_control"
+    "execution"
   ],
   "id": "adapter-falco-raw",
   "name": "Falco adapter normalizes a shell-spawn alert",

@@ -18,7 +18,7 @@ assumed, and whose higher-impact actions stop for a human.
   reserved`, then `remaining = usable_context - evidence_tokens`, and fails when
   `remaining < 0`. Token cost is not double-subtracted.
 - **Tiered response.** The caller requests a tier; the hypothesis sets a floor
-  (`HYPOTHESIS_MIN_TIER`: credential, persistence, lateral-movement, evasion,
+  (`HYPOTHESIS_MIN_TIER`: credential, persistence, privilege-escalation, lateral-movement, evasion,
   exfiltration and impact hypotheses are at least Tier 1), and the asset class
   decides what is allowed. Tier 0 may proceed automatically. Tier 1 needs an
   approval within 60 seconds; unapproved ones are expired and recorded the next

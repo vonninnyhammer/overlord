@@ -1,5 +1,5 @@
 {
-  "description": "Process-creation telemetry should enrich to T1059 and produce a C2 conclusion.",
+  "description": "Process-creation telemetry should enrich to T1059 and produce an execution conclusion.",
   "expect": {
     "blocked_at": null,
     "decision_status": "applied",
@@ -20,10 +20,10 @@
     "tier": 1
   },
   "hypotheses": [
-    "command_and_control"
+    "execution"
   ],
-  "id": "command-and-control-process",
-  "name": "Process creation maps to command and control",
+  "id": "execution-process",
+  "name": "Process creation maps to execution",
   "now": "2026-11-03T00:00:00+00:00",
   "pipeline": {
     "approve": true,
