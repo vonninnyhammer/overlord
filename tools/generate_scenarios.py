@@ -65,7 +65,7 @@ def falco_raw(count: int) -> list[dict[str, Any]]:
     ]
 
 
-def zeek_raw(path: str, count: int) -> list[dict[str, Any]]:
+def zeek_raw(path: str, count: int, **extra: Any) -> list[dict[str, Any]]:
     return [
         {
             "source": "zeek",
@@ -74,6 +74,7 @@ def zeek_raw(path: str, count: int) -> list[dict[str, Any]]:
             "ts": 1793664000.0,
             "id.orig_h": "10.0.1.20",
             "id.resp_h": "10.0.0.5",
+            **extra,
         }
         for index in range(count)
     ]
@@ -374,11 +375,25 @@ SCENARIOS: list[dict[str, Any]] = [
     },
     {
         "id": "adapter-zeek-notice",
-        "name": "Zeek notice maps to process creation",
-        "description": "Zeek notices carry 0.8 confidence and map to process creation in this adapter.",
-        "telemetry": zeek_raw("notice", 3),
-        "techniques": ["T1059"],
-        "hypotheses": ["execution"],
+        "name": "General Zeek notice maps to network activity",
+        "description": "A Zeek notice with no more specific mapping carries 0.8 confidence and becomes network activity, T1071.",
+        "telemetry": zeek_raw("notice", 3, note="SSL::Invalid_Server_Cert"),
+        "techniques": ["T1071"],
+        "hypotheses": ["command_and_control"],
+        "pipeline": {
+            "requested_tier": 1,
+            "approve": True,
+            "auto_sensors": True,
+        },
+        "expect": applied(1),
+    },
+    {
+        "id": "adapter-zeek-password-guessing",
+        "name": "Zeek password-guessing notice maps to brute force",
+        "description": "SSH password guessing seen by Zeek should become a suspicious login and T1110.",
+        "telemetry": zeek_raw("notice", 3, note="SSH::Password_Guessing"),
+        "techniques": ["T1110"],
+        "hypotheses": ["credential_access"],
         "pipeline": {
             "requested_tier": 1,
             "approve": True,
@@ -391,6 +406,27 @@ SCENARIOS: list[dict[str, Any]] = [
         "name": "Zeek conn records fail min support",
         "description": "Zeek conn records carry 0.6 confidence, below the 0.7 floor, so S4 must block.",
         "telemetry": zeek_raw("conn", 3),
+        "techniques": [],
+        "hypotheses": [],
+        "pipeline": {
+            "requested_tier": 1,
+            "approve": True,
+            "auto_sensors": True,
+        },
+        "expect": blocked(
+            "S4",
+            "under_supported",
+            tier=None,
+            n=0,
+            decision_status=None,
+            outcome=None,
+        ),
+    },
+    {
+        "id": "adapter-zeek-weird",
+        "name": "Zeek protocol oddities cannot support a response",
+        "description": "Zeek weird records carry 0.5 confidence, below the 0.7 floor, so S4 must block.",
+        "telemetry": zeek_raw("weird", 3, name="active_connection_reuse"),
         "techniques": [],
         "hypotheses": [],
         "pipeline": {

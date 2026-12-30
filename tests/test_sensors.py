@@ -2,6 +2,8 @@ import base64
 import json
 from datetime import datetime, timezone
 
+import pytest
+
 from overlord.adapters.falco import FalcoAdapter
 from overlord.adapters.wazuh import WazuhAdapter
 from overlord.adapters.zeek import ZeekAdapter
@@ -132,3 +134,40 @@ def test_api_pipeline_auto_sensors():
     )
     assert response.status_code == 200
     assert "web-01" in response.text
+
+
+def zeek(path, **extra):
+    raw = {"_path": path, "ts": 1762084740.5, "uid": "C1x", "id.orig_h": "10.0.0.5", **extra}
+    return ZeekAdapter().normalize(raw, NOW)
+
+
+@pytest.mark.parametrize(
+    "note, tag",
+    [
+        ("SSL::Invalid_Server_Cert", "network_connection"),
+        ("SSH::Password_Guessing", "suspicious_login"),
+        ("FTP::Bruteforcing", "suspicious_login"),
+        ("SSH::Interesting_Hostname_Login", "authentication"),
+        ("TeamCymruMalwareHashRegistry::Match", "file_access"),
+        (None, "network_connection"),
+    ],
+)
+def test_zeek_notice_tag_follows_its_type(note, tag):
+    fact = zeek("notice", note=note)
+    assert (fact.normalized_tags, fact.confidence) == ([tag], 0.8)
+
+
+def test_zeek_noise_stays_below_the_support_floor():
+    assert zeek("weird", name="active_connection_reuse").confidence < 0.7
+    assert zeek("notice", note="CaptureLoss::Too_Much_Loss").confidence < 0.7
+
+
+def test_zeek_different_notices_on_one_connection_stay_separate():
+    a, b = zeek("notice", note="SSH::Password_Guessing"), zeek("notice", note="SSL::Invalid_Server_Cert")
+    assert a.fact_id != b.fact_id
+    assert a.fact_id == zeek("notice", note="SSH::Password_Guessing").fact_id
+
+
+def test_zeek_notice_without_a_connection_uses_its_source_address():
+    raw = {"_path": "notice", "ts": 1762084740.5, "note": "SSH::Password_Guessing", "src": "10.0.0.9"}
+    assert ZeekAdapter().normalize(raw, NOW).provenance.host_id == "10.0.0.9"

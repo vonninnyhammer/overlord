@@ -1,5 +1,5 @@
 {
-  "description": "Zeek notices carry 0.8 confidence and map to process creation in this adapter.",
+  "description": "A Zeek notice with no more specific mapping carries 0.8 confidence and becomes network activity, T1071.",
   "expect": {
     "blocked_at": null,
     "decision_status": "applied",
@@ -20,10 +20,10 @@
     "tier": 1
   },
   "hypotheses": [
-    "execution"
+    "command_and_control"
   ],
   "id": "adapter-zeek-notice",
-  "name": "Zeek notice maps to process creation",
+  "name": "General Zeek notice maps to network activity",
   "now": "2026-11-03T00:00:00+00:00",
   "pipeline": {
     "approve": true,
@@ -31,13 +31,14 @@
     "requested_tier": 1
   },
   "techniques": [
-    "T1059"
+    "T1071"
   ],
   "telemetry": [
     {
       "_path": "notice",
       "id.orig_h": "10.0.1.20",
       "id.resp_h": "10.0.0.5",
+      "note": "SSL::Invalid_Server_Cert",
       "source": "zeek",
       "ts": 1793664000.0,
       "uid": "C0"
@@ -46,6 +47,7 @@
       "_path": "notice",
       "id.orig_h": "10.0.1.20",
       "id.resp_h": "10.0.0.5",
+      "note": "SSL::Invalid_Server_Cert",
       "source": "zeek",
       "ts": 1793664000.0,
       "uid": "C1"
@@ -54,6 +56,7 @@
       "_path": "notice",
       "id.orig_h": "10.0.1.20",
       "id.resp_h": "10.0.0.5",
+      "note": "SSL::Invalid_Server_Cert",
       "source": "zeek",
       "ts": 1793664000.0,
       "uid": "C2"
